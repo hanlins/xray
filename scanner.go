@@ -341,14 +341,32 @@ func (s *Scanner) Scan(objs ...interface{}) <-chan NodeID {
 	return s.nodeIDCh
 }
 
-// Nodes returns the scanned nodes map maintained by the scanner
+// Nodes returns a snapshot copy of the scanned nodes map.
+// The returned map is safe for concurrent readers while the scanner continues.
 func (s *Scanner) Nodes() map[NodeID]*Node {
-	return s.nodes
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	out := make(map[NodeID]*Node, len(s.nodes))
+	for k, v := range s.nodes {
+		out[k] = v
+	}
+	return out
 }
 
-// Maps returns the scanned KV pairs stored for maps maintained by the scanner
+// Maps returns a snapshot copy of the scanned map KV pairs.
+// Nested maps are copied so concurrent scanner updates cannot race with readers.
 func (s *Scanner) Maps() map[NodeID]map[NodeID]NodeID {
-	return s.maps
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	out := make(map[NodeID]map[NodeID]NodeID, len(s.maps))
+	for k, inner := range s.maps {
+		cp := make(map[NodeID]NodeID, len(inner))
+		for ik, iv := range inner {
+			cp[ik] = iv
+		}
+		out[k] = cp
+	}
+	return out
 }
 
 // Node returns the Node object based on ID
